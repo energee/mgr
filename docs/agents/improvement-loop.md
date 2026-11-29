@@ -6,6 +6,17 @@ workflow — extend one of these loops instead if it fits.
 
 ## The loops
 
+**Status as of 2026-11-29: 9 of the 10 loops below are paused.** Every
+scheduled workflow except `feedback-distill.yml` currently reads
+`disabled_manually` (confirmed via `gh api -X GET
+repos/{owner}/{repo}/actions/workflows` — `gh workflow list` / `gh run view`
+need interactive approval and hang in this harness, so use the API form).
+This includes `test.yml`, which carries 3 of `main`'s 4 required status
+checks, so no PR can merge regardless of content. The cadences in the table
+below describe each loop's design, not its current live state — check the
+API before assuming any of them ran this week. Full history in the
+2026-11-29 entry near the bottom of this section.
+
 | Loop | Cadence | Owns | Model |
 |------|---------|------|-------|
 | [Sentry harness](../sentry-harness-setup.md) | Weekdays (17:00 UTC) | Production/runtime bugs → fix PRs | Sonnet |
@@ -23,78 +34,17 @@ allowlist explicitly and, like every scheduled agentic workflow, ends in the
 `require-durable-outcome` gate; the once-promised scheduled-agent replacement
 was never built and that route is retired.)
 
-(Bug Patrol's 07-26 permission-denial pattern receded, then came back. Seven
-straight scheduled runs (07-27 through 08-02) went green with no
-`error_max_turns`, opening PRs that mostly merged, and the 07-26
-revise-candidate flag was retired on that basis — in still-unmerged PR #732.
-But the underlying cause was never diagnosed, only outlasted: starting 08-03
-the pattern resumed on 4 of the next 6 scheduled runs. 08-05 hit
-`error_max_turns` again (81 turns, 10 permission denials) and 08-08 did too
-(18 denials — the most since the pattern's 08-03 recurrence, though still
-below 07-26's 20). The other two failures in that window (08-04,
-08-07) are a distinct, newly observed mode: the agent finishes cleanly —
-`is_error: false`, 0-10 permission denials, well under the turn cap — but the
-run still ends with **no PR and no `quiet-run.md`**, so
-`require-durable-outcome` fails it red anyway. Two separate gaps, not one:
-
-1. Something in the task still reaches for a disallowed tool on a large
-   minority of runs, and the diagnostic step recommended on 07-26 — "audit
-   which tool that is" — has not happened in two weeks, because
-   `claude-code-action`'s job log hides full agent output by design
-   (`"Running Claude Code via SDK (full output hidden for security)"`), so the
-   tool name behind `permission_denials_count` is not visible in any run log
-   sampled. Confirming it needs either a one-off run with `show_full_output:
-   true` or an equivalent way to surface the denied tool name, not another
-   `--max-turns` increase.
-2. Even a clean run does not reliably leave the durable-outcome artifact the
-   gate requires. `sentry-harness.yml`'s prompt carries an explicit closing
-   guardrail for exactly this case — *"Whatever the outcome, end by writing
-   `outbox/plan.json`... A run that ends without it fails red"* — and
-   `bug-patrol.yml`'s prompt should carry the equivalent: finishing with
-   nothing to fix still requires writing `quiet-run.md`, stated as a
-   guardrail rather than left implicit.
-
-Falsifies if two more consecutive scheduled runs land a PR or `quiet-run.md`
-with zero permission denials. Stays failed if either failure mode recurs
-after two more scheduled runs — and if so, the retire/revise question should
-be reopened, not re-closed under the 07-26 framing.)
-
-(Bug Patrol's 2026-07-26 revise-candidate flag is retired as of 2026-08-02:
-its own falsification clause fired. The two `error_max_turns` runs on
-07-25/07-26 were followed by seven consecutive green scheduled runs
-(07-27 through 08-02, run IDs 30248989067 through 30738495520), none hitting
-the turn/permission-denial ceiling, and the loop scoreboard now shows 7 PRs
-opened / 5 merged / 0 closed unmerged / 2 still open since the loop started —
-a merge rate that is not trending toward zero. No workflow-file change
-coincides with the recovery (`bug-patrol.yml` was last touched by #599 on
-07-25, before the streak began), so whatever combination of task content and
-the 80-turn cap from #598 was hitting the ceiling simply stopped recurring.
-Re-open the investigation the next time a scheduled run hits
-`error_max_turns`; until then there is nothing to revise.)
-
-(**sentry-fix flagged 2026-08-23 as a retire/revise candidate to watch, not
-yet acted on.** The loop scoreboard's 4-week window (since 07-26) reads 20
-scheduled runs / 0 PRs opened / 0 merged — entirely quiet, which is the
-scoreboard's own named criterion ("a loop whose PRs trend toward zero
-merges"). The needs-human issues it did file in that window cluster on one
-recurring, already-diagnosed signature: dev-machine `Unregistered API key`
-credential noise (five prior instances, #636–#642, recurring again as
-#832/#833 on 08-18) that `gotchas.md`'s "Unregistered API key" entry
-diagnoses in full, yet nothing short-circuits a fresh `fix-error` dispatch
-the next time the same signature resurfaces in Sentry. Two competing reads,
-not yet distinguished: (a) the scored issue stream is genuinely dominated by
-dev-environment noise with no production signal to act on, in which case 0
-PRs is correct and this loop is a rare-event safety net rather than a weekly
-producer; or (b) `score-errors` should recognize a known-noise signature
-(matching message + no Postgres error code, per the gotchas.md tell) and skip
-it before spending a fix-job on a diagnosis it already reached five times.
-Falsifies toward (b) if the next 4-week scoreboard window still shows 0
-merged PRs for sentry-fix *and* more than half its needs-human issues in that
-window are the same `Unregistered API key` signature — that combination means
-the loop is spending its bounded run budget re-diagnosing one known
-non-actionable pattern instead of triaging anything new. Falsifies toward (a)
-if a PR merges, or if the needs-human issues in the next window are mostly
-distinct signatures. Stays open otherwise.)
+(~~Bug Patrol's 07-26 permission-denial pattern~~ and ~~sentry-fix's
+2026-08-23 retire/revise flag~~ — both superseded 2026-09-29, not resolved:
+`bug-patrol.yml` and `sentry-harness.yml` were manually disabled that day as
+part of a 9-workflow pause (see the 2026-11-29 entry below), which moots the
+fine-grained turn-cap/permission-denial/noisy-Sentry-signature analysis that
+used to live here. A disabled workflow produces zero runs, zero PRs, and
+zero permission denials by construction — that's a blunter fact than
+anything the removed paragraphs measured, and it's the one worth checking
+first. Re-open the underlying questions (does the turn cap still bite? is
+sentry-fix still dominated by `Unregistered API key` noise?) only after each
+workflow is re-enabled and has produced a few live runs to measure.)
 
 The loops compose: CI gates make the generative loops safe (a bad
 automated PR cannot merge green), and the weekly re-grade tells you whether
@@ -150,6 +100,46 @@ scoreboard shows merges resuming without a queue-clearing session; stays a
 live risk to scoreboard-reading — recheck it every week — as long as 5+
 mergeable automated PRs stay open past 7 days.
 
+**That 08-09 stretch was a 9-day preview of a much larger stall, confirmed
+again 2026-11-29.** Nothing has merged to `main` since #949 (2026-08-23) —
+98 days as of this entry. 9 of the 10 loops in this doc's own table are
+`disabled_manually` (confirmed via `gh api -X GET
+repos/{owner}/{repo}/actions/workflows`), including `test.yml`, so no PR can
+merge regardless of content; that root cause was first named 2026-10-18 and
+is now 42 days outstanding as a human action item. Two new facts this week,
+both actionable:
+
+1. **This loop's own durable-outcome gate has now missed twice, not once.**
+   The 2026-11-01 scheduled run (`41287674740`) finished its distill step
+   `success` but `Require durable outcome` `failure` — clean completion, no
+   PR, no `quiet-run.md`. 11-08 and 11-15 were clean. 11-22
+   (`45041220890`) repeated the exact same miss. That's 2 of the last 4
+   scheduled runs, not the "wait for a third occurrence" bar a prior reading
+   set before escalating. Promote now rather than later: `feedback-distill.yml`'s
+   prompt should carry an explicit closing guardrail — "whatever the outcome,
+   end by writing a PR or `quiet-run.md`; a run that does neither fails red" —
+   the same pattern `sentry-harness.yml` already uses, instead of leaving the
+   requirement implicit in this doc. Observable behavior: the `Require durable
+   outcome` step's conclusion on `feedback-distill.yml` runs. Recurrence
+   signal: falsifies once the prompt carries the explicit guardrail and the
+   next run after that succeeds; stays open (and escalates further) if a third
+   miss lands before the prompt changes.
+2. **This loop has stacked 10 same-label PRs with zero merges**
+   (#959, #965, #968, #973, #978, #981, #982, #983, #985, #986 —
+   2026-08-30 through 2026-11-15), each proposing overlapping edits to these
+   same three files, because every run opens a fresh branch/PR regardless of
+   how many earlier ones are still open. That's distinct from the
+   no-new-fact self-throttle idea floated in #982/#983/#985/#986 (none of
+   which have landed, so it isn't in force yet) — this is about volume, not
+   content. Propose a cap: once 5+ PRs under one loop's label are open and
+   unmerged for 14+ days, the next scheduled run should write `quiet-run.md`
+   citing the oldest open one instead of opening another, until a human
+   clears the backlog. Observable behavior: open-PR count and oldest-open-age
+   per loop label (the scoreboard already has the count; age needs one more
+   column). Recurrence signal: falsifies if next week's count stops growing
+   while the backlog stays unmerged; fails if it keeps growing after the cap
+   is adopted.
+
 ## Worker epochs
 
 Two loops (health audit, feedback distillation) deliberately ride the
@@ -163,6 +153,12 @@ before adding anything new. Current epoch at last review (2026-07-24):
 Sonnet loops on `claude-sonnet-5`, default loops on the action default.
 
 ## Weekly rhythm
+
+**As of 2026-11-29, steps 1-4 are dormant**: sentry-fix, quality-regrade,
+and the health audit all depend on workflows currently `disabled_manually`
+(see "The loops" above), so there is nothing to merge, no re-grade PR, and
+no audit issues until those are re-enabled. Step 5 still applies to any
+manual session.
 
 1. Merged sentry-fix PRs accumulate during the week; review/merge them like
    any PR. `needs-human` label = the harness gave up, finish manually.
