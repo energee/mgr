@@ -169,6 +169,18 @@ worked around, so the entry goes with it per the rule above (b).
 `z.infer` types keep symbols alive in ways static analysis misses. AGENTS.md
 hard constraint 17: verify before deleting anything they flag.
 
+**A bot-managed tracking issue can never close if its owning workflow is
+disabled.** #963 ("Nightly CI failing: Test") says in its own body "will be
+closed automatically by the next green scheduled run" — but `nightly-watch.yml`
+has been `disabled_manually` since 2026-09-29, so there is no next scheduled
+run and the issue reads as "still broken" indefinitely even if the thing it
+tracks is fine. Same trap applies to any issue opened by `live-drift.yml`,
+`prod-health.yml`, or the health-audit publisher. Before trusting one of
+these issues as current, check the owning workflow's state (`gh api -X GET
+repos/{owner}/{repo}/actions/workflows --jq '.workflows[] | {name, state}'`)
+— `disabled_manually` means the issue is stale by construction, not that the
+underlying problem persists.
+
 **`gh pr list --search` / `gh issue list --search` return empty under the
 Actions `GITHUB_TOKEN`.** GitHub's search API silently returns nothing for
 that token. Use a plain list and filter locally with a regex on titles — see
