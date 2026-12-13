@@ -174,6 +174,19 @@ Actions `GITHUB_TOKEN`.** GitHub's search API silently returns nothing for
 that token. Use a plain list and filter locally with a regex on titles — see
 `.github/scripts/sentry-harness.ts` (this bit PR #331).
 
+**A bot-managed tracking issue can never close if its owning workflow is
+disabled.** An issue like "Nightly CI failing: Test" says in its own body
+"will be closed automatically by the next green scheduled run" — but if
+`nightly-watch.yml` is `disabled_manually` (true since 2026-09-29, see
+[`scheduled-jobs.md`](scheduled-jobs.md)), there is no next scheduled run,
+and the issue reads as "still broken" indefinitely even if the thing it
+tracks is fine. The same trap applies to any issue opened by
+`live-drift.yml`, `prod-health.yml`, or the health-audit publisher. Before
+trusting one of these issues as current, check the owning workflow's state
+(`gh api -X GET repos/{owner}/{repo}/actions/workflows --jq '.workflows[] |
+{name, state}'`) — `disabled_manually` means the issue is stale by
+construction, not that the underlying problem persists.
+
 **Never copy whole files from another checkout into a worktree.** A file
 copied from local main into an `origin/main`-based worktree can smuggle
 unrelated local changes into the PR (bit PR #521). Diff the destination
