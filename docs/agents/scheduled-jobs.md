@@ -9,6 +9,24 @@ stop it?".
 Actions minutes are free (public repo); per-run Anthropic/Sentry API spend is
 real money, so AI-driven jobs stay bounded (caps on fixes/PRs per run).
 
+**Current state (checked 2026-12-13, unchanged since 2026-09-29): 9 of these
+10 workflows are `disabled_manually`** — every row below except Weekly
+Feedback Distillation. Confirm current state before trusting this table's
+"what runs":
+
+```
+gh api -X GET repos/{owner}/{repo}/actions/workflows \
+  --jq '.workflows[] | {name, path, state}'
+```
+
+(`gh workflow list` / `gh run view` prompt for interactive approval and hang
+in this harness — use the `gh api -X GET` form above, which doesn't.) See
+[`improvement-loop.md`](improvement-loop.md#the-loops) for the merge-stall
+context that goes with it (112 days with no merge to `main` as of this
+writing) and the outstanding human action item: re-enable `test.yml` first,
+since it alone gates 3 of `main`'s 4 required status checks and blocks every
+PR regardless of content.
+
 ## GitHub Actions crons
 
 | Job (workflow) | Trigger | What it does | Output | Kill / rollback |
