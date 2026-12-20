@@ -169,6 +169,29 @@ worked around, so the entry goes with it per the rule above (b).
 `z.infer` types keep symbols alive in ways static analysis misses. AGENTS.md
 hard constraint 17: verify before deleting anything they flag.
 
+**Dependabot's weekly JS update job can fail into a silent, indefinite stop —
+don't read "no new dependency PR" as "dependencies are current."**
+`.github/dependabot.yml`'s own inline comment predicts that if Dependabot's
+`bun.lock` support ever regresses, lockfile updates would be *skipped*
+quietly. What actually happened, first observed 2026-09-30: every weekly
+`npm_and_yarn` update run instead failed outright, surfacing as a bot comment
+on the open JS dependency PR (`Dependabot could not run Bun to update your
+dependencies due to a configuration error.`, seen on #970 eight times,
+2026-09-30 through 2026-11-18). After that eighth failure the job stopped
+appearing in `gh run list` at all — no `npm_and_yarn` attempt in the five
+weeks since — which is GitHub's standard auto-pause after a sustained failure
+streak, not evidence the backlog is clear. **The tell**: the sibling
+`github-actions` ecosystem block in the same `dependabot.yml` kept opening
+PRs the whole time; only the `npm` block went dark. Confirm actual state with
+`gh run list | grep npm_and_yarn` (or the repo's Insights → Dependency graph →
+Dependabot tab) before assuming no JS updates are pending. Fixing the
+underlying Bun lockfile support is a config/operator action (re-point or
+patch the `npm` ecosystem block, then ask GitHub to resume updates), not a
+docs change — this entry exists so the next person doesn't re-diagnose it
+from zero. Falsifies (remove this entry) once a new `npm_and_yarn` run
+appears in `gh run list`, success or failure; stays open as long as the gap
+keeps growing week over week.
+
 **`gh pr list --search` / `gh issue list --search` return empty under the
 Actions `GITHUB_TOKEN`.** GitHub's search API silently returns nothing for
 that token. Use a plain list and filter locally with a regex on titles — see
